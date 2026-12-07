@@ -1,0 +1,11 @@
+# Pagina de șah: nginx servește site/ doar local, iar Caddy de pe server (același ca la Bifă)
+# o face publică la https://vladvsvali.sidedesk.eu. Separat de celelalte: folderul /opt/sah, port 8091.
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8091:80"   # doar local; din afară se intră prin Caddy
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

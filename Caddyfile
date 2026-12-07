@@ -1,0 +1,7 @@
+# Inclus în /etc/caddy/Caddyfile de pe server printr-o linie `import /opt/sah/Caddyfile` (o pune deploy-ul).
+# `bind` trebuie să fie același ca la Bifă, HoB Tour și Marti22: altfel se ciocnesc pe portul 443 (HTTP/3) și Caddy nu pornește.
+vladvsvali.sidedesk.eu {
+	bind 2.29.141.182
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8091
+}

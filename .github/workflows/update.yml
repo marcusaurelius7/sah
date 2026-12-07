@@ -1,4 +1,4 @@
-# De câteva ori pe zi: trage partidele noi de pe Chess.com și publică pagina pe GitHub Pages.
+# De câteva ori pe zi: trage partidele noi de pe Chess.com și pune pagina pe server (https://vladvsvali.sidedesk.eu).
 name: Actualizează scorul
 
 on:
@@ -10,25 +10,82 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: sah
+  cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/fetch.py
+
+      - name: Acces SSH la server
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_KEY }}" > ~/.ssh/id_ed25519
+          echo "${{ secrets.KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Trimite pagina pe server
+        run: |
+          ssh "$DEPLOY_HOST" "mkdir -p /opt/sah/site"
+          rsync -az --delete site/ "$DEPLOY_HOST:/opt/sah/site/"
+          rsync -az docker-compose.yml nginx.conf Caddyfile "$DEPLOY_HOST:/opt/sah/"
+
+      - name: Pornește
+        run: |
+          # lacăt comun cu Bifă, HoB Tour și Marti22: pe un server de 1 GB, două deploy-uri simultane pot umple memoria
+          ssh "$DEPLOY_HOST" "flock -w 900 /var/lock/deploy.lock sh -c 'cd /opt/sah && docker compose up -d --remove-orphans'"
+
+      - name: Caddy (HTTPS)
+        if: github.event_name != 'schedule'   # blocul Caddy se schimbă doar prin push
+        timeout-minutes: 5
+        run: |
+          # adaugă o singură dată `import /opt/sah/Caddyfile` în Caddyfile-ul serverului (blocurile celorlalte rămân neatinse);
+          # dacă noua configurație nu e validă sau reload-ul nu reușește în 60 s, pune înapoi varianta veche și oprește deploy-ul
+          ssh "$DEPLOY_HOST" 'set -e; C=/etc/caddy/Caddyfile; cp $C $C.bak
+            grep -qx "import /opt/sah/Caddyfile" $C || printf "\nimport /opt/sah/Caddyfile\n" >> $C
+            if caddy validate --config $C --adapter caddyfile >/dev/null 2>&1; then timeout 60 systemctl reload caddy || { echo "reload eșuat: revin la varianta veche"; cp $C.bak $C; systemctl restart caddy; journalctl -u caddy -n 5 --no-pager -o cat | cut -c1-250; exit 1; }
+            else cp $C.bak $C; caddy validate --config $C --adapter caddyfile; exit 1; fi'
+
+      - name: Stare
+        if: github.event_name != 'schedule'
+        run: |
+          ssh "$DEPLOY_HOST" "cd /opt/sah && docker compose ps && curl -sf http://127.0.0.1:8091/ | grep -o '<title>[^<]*'"
+          sleep 10
+          URL=https://vladvsvali.sidedesk.eu
+          if curl -sf "$URL/" | grep -o '<title>[^<]*'; then echo "Adresa publică: $URL"
+          else echo "::warning::$URL nu răspunde încă (DNS-ul pentru vladvsvali.sidedesk.eu există? certificatul vine în câteva secunde după DNS)"
+            ssh "$DEPLOY_HOST" "journalctl -u caddy -n 15 --no-pager -o cat | grep -i vladvsvali | cut -c1-250" || true; fi
+
+  # Adresa veche (marcusaurelius7.github.io/sah) trimite la cea nouă. Rulează doar după un deploy reușit pe server.
+  redirect:
+    needs: update
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/fetch.py
+      - run: |
+          mkdir redirect
+          cat > redirect/index.html <<'EOF'
+          <!doctype html><meta charset="utf-8"><title>Vlad vs Vali</title>
+          <meta http-equiv="refresh" content="0; url=https://vladvsvali.sidedesk.eu/">
+          <link rel="canonical" href="https://vladvsvali.sidedesk.eu/">
+          <p>Pagina s-a mutat la <a href="https://vladvsvali.sidedesk.eu/">vladvsvali.sidedesk.eu</a>.</p>
+          EOF
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: redirect
       - id: deploy
         uses: actions/deploy-pages@v4
