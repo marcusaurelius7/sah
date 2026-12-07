@@ -114,6 +114,7 @@ const other=p=>p===A?B:A;
 const fmt=t=>new Date(t*1000).toLocaleDateString("ro-RO",{day:"numeric",month:"short",year:"numeric"});
 const nice=s=>s.replace(/\bVan t\b/,"Van't").replace(/\bKings\b/g,"King's").replace(/\bQueens\b/g,"Queen's");
 const de=n=>n>=20?n+" de":n;
+const end=x=>({checkmated:"a primit mat",timeout:"a pierdut pe timp",abandoned:"a abandonat"})[x.how]||"a cedat";
 const fam=s=>nice(s).replace(/^(.*?\b(Defense|Opening|Game|Gambit|Attack))\b.*$/,"$1");
 function render(GAMES,updated){
 GAMES=GAMES.map(x=>({...x,w:NAME[x.w]||x.w,win:NAME[x.win]||x.win}));
@@ -166,11 +167,14 @@ $("split").innerHTML=[A,B].map(p=>{
   const best={[A]:0,[B]:0}; let run=0,who=null;
   for(const x of g){ run = x.win===who ? run+1 : 1; who=x.win; best[who]=Math.max(best[who],run); }
   f.push(["Cea mai lungă serie", `${A}: ${best[A]} la rând · ${B}: ${best[B]} la rând`]);
-  f.push(["Mat? Ce e aia?", `Toate cele ${de(N)} partide s-au terminat prin abandon. Niciun rege n-a fost prins vreodată.`]);
+  const mates=g.filter(x=>x.how==="checkmated");
+  if(mates.length){ const lm=mates[mates.length-1], cnt=p=>mates.filter(x=>x.win===p).length;
+    f.push(["Șah mat", `${mates.length} din ${de(N)} partide s-au terminat cu mat. ${A} a dat ${cnt(A)}, ${B} a dat ${cnt(B)}. Ultimul: ${fmt(lm.e)}, ${lm.lose} a primit mat.`]); }
+  else f.push(["Mat? Ce e aia?", `Niciuna din cele ${de(N)} partide nu s-a terminat cu mat. Niciun rege n-a fost prins vreodată.`]);
   const fast=[...g].sort((a,b)=>a.mv-b.mv)[0];
-  f.push(["Cel mai rapid steag alb", `${fast.lose} a cedat după doar ${fast.mv} mutări (${fam(fast.op)}, ${fmt(fast.e)}).`]);
+  f.push(["Cea mai scurtă partidă", `${fast.lose} ${end(fast)} după doar ${fast.mv} mutări (${fam(fast.op)}, ${fmt(fast.e)}).`]);
   const long=[...g].sort((a,b)=>b.mv-a.mv)[0];
-  f.push(["Maratonul", `${long.mv} mutări, până a cedat ${long.lose} (${fmt(long.e)}).`]);
+  f.push(["Maratonul", `${long.mv} mutări, până când ${long.lose} ${end(long)} (${fmt(long.e)}).`]);
   const slow=[...g].sort((a,b)=>(b.e-b.s)-(a.e-a.s))[0], d=Math.round((slow.e-slow.s)/86400);
   f.push(["Partida-telenovelă", `${d} zile de la prima la ultima mutare (${fmt(slow.s)} – ${fmt(slow.e)}).`]);
   const acc=g.filter(x=>x.accA!=null&&x.accB!=null);
@@ -197,7 +201,7 @@ function list(){
   const rows=g.map((x,i)=>({...x,i:i+1})).reverse().slice(0,showAll?N:10);
   $("games").innerHTML=rows.map(x=>`<a class="g" href="${x.u}" target="_blank" rel="noopener">
     <span class="res" style="background:var(${C(x.win)})">${x.win===A?"Vl":"Va"}</span>
-    <span class="t"><b>${nice(x.op)}</b><span>#${x.i} · albe: ${x.w} · a cedat ${x.lose}</span></span>
+    <span class="t"><b>${nice(x.op)}</b><span>#${x.i} · albe: ${x.w} · ${x.lose} ${end(x)}</span></span>
     <span class="d">${x.mv} mutări<br>${fmt(x.e)}</span></a>`).join("");
   $("more").hidden=showAll||N<=10;
 }

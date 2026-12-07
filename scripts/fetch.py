@@ -41,7 +41,8 @@ for month in get(f"https://api.chess.com/pub/player/{A}/games/archives")["archiv
             op=eco.rsplit("/", 1)[-1].replace("-", " ") if eco else "Deschidere necunoscută",
             mv=len(re.findall(r"\d+\.\s", re.sub(r"\{[^}]*\}", "", pgn.split("\n\n", 1)[-1]))),
             wr=g["white"]["rating"], br=g["black"]["rating"],
-            wa=acc.get("white"), ba=acc.get("black"), u=g["url"]))
+            wa=acc.get("white"), ba=acc.get("black"), u=g["url"],
+            how=g["black" if win == w else "white"]["result"]))  # cum a pierdut: checkmated, resigned, timeout, abandoned
     time.sleep(0.5)
 
 games.sort(key=lambda x: x["e"])
